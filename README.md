@@ -173,3 +173,7 @@ Paid generation requests are not automatically retried: on a timeout or unclear 
 ## fal.ai generation
 
 For prepaid Seedance generation without a monthly plan, see [fal setup](docs/FAL-SETUP.md). Enhancor remains the default for existing installations. fal drafts, recovery, and approved 1080p completion are supported; face permissions and remote generation quality require provider verification.
+
+## Replacement timing and SAM memory
+
+Choose when replacement begins and use resumable short SAM chunks. See [replacement timing](docs/REPLACEMENT-TIMING.md).
