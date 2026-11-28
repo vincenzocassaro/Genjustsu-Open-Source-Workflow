@@ -8,7 +8,11 @@ ROOT=Path(__file__).resolve().parent
 RUNS=ROOT/'runs';RUNS.mkdir(exist_ok=True)
 app=FastAPI();jobs={}
 @app.get('/')
-def index():return FileResponse(ROOT/'static/index.html')
+def index():
+    from config import generation_provider
+    return FileResponse(ROOT/'static'/('facefusion.html' if generation_provider()=='facefusion' else 'index.html'))
+@app.get('/hosted')
+def hosted_page():return FileResponse(ROOT/'static/index.html')
 @app.post('/jobs')
 def create(video:UploadFile=File(...),prompt:str=Form('person'),provider:str=Form('replicate'),mode:str=Form('depth'),replacement_start:float=Form(0)):
     if mode not in ['depth','face_mesh','depth_mesh']:raise HTTPException(400,'Unknown workflow mode')
@@ -58,12 +62,12 @@ def seedance(ident:str,prompt:str=Form(...),sirio:UploadFile=File(...),tein:Uplo
         path=folder/(name+suffix)
         with path.open('wb') as f:shutil.copyfileobj(upload.file,f)
         paths.append(path)
-    from seedance_bridge import submit
+    from generation import submit
     try:request_id=submit(folder,prompt,*paths,provider=generation_provider)
     except Exception as e:raise HTTPException(502,str(e))
     jobs[ident]={'id':ident,'state':'running','status':'Seedance rendering: '+request_id}
     def collect():
-        from seedance_bridge import wait_and_finish
+        from generation import wait_and_finish
         try:
             wait_and_finish(folder,request_id,lambda s:jobs[ident].update(status=s))
             jobs[ident].update(state='done',status='Final preview ready · entire original source audio',final_url='/runs/'+ident+'/final-preview.mp4')
@@ -106,6 +110,8 @@ def get_hd(ident:str):
 @app.post('/jobs/{ident}/hd')
 def create_hd(ident:str):
     folder=hd_folder(ident)
+    from generation import job_provider
+    if job_provider(folder)=='facefusion':raise HTTPException(400,'FaceFusion exports at source resolution; no HD upgrade is available.')
     with hd_lock:
         previous=get_hd(ident)
         if previous['state'] in ['running','done']:return previous
@@ -115,7 +121,7 @@ def create_hd(ident:str):
         def save(): (hd/'status.json').write_text(json.dumps(hd_jobs[ident]))
         save()
     def work_hd():
-        from seedance_bridge import submit_hd,wait_and_finish
+        from generation import submit_hd,wait_and_finish
         try:
             request_id=submit_hd(folder)
             hd_jobs[ident].update(request_id=request_id,status='Generating approved draft in 1080p');save()
@@ -169,5 +175,9 @@ def health():
 def generation_config():
     from config import generation_provider,setting
     provider=generation_provider()
+    from generation import CAPABILITIES
     key='FAL_KEY' if provider=='fal' else 'ENHANCOR_API_KEY'
-    return {'provider':provider,'key_configured':bool(setting(key).strip())}
+    return {'provider':provider,'key_configured':None if provider=='facefusion' else bool(setting(key).strip()),'backends':CAPABILITIES}
+
+from facefusion_api import register as register_facefusion
+register_facefusion(app,ROOT,RUNS,jobs)

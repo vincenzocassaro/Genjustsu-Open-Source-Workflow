@@ -1,5 +1,17 @@
 # Independent video workflow
 
+## Local FaceFusion profile
+
+For `facefusion`, use the original RGB video and a single identity image. Skip hosted Demucs, pitch shifting, depth, SAM, media hosting and callback tunnels; the numbered hosted preparation rules below continue to apply to Enhancor/fal modes. FaceFusion changes only the face, preserving the original hair, body and clothing. Never describe it as full character replacement.
+
+Use the pinned, unmodified upstream runtime and its content checks. Provision models separately with `setup-facefusion.sh --download-models`; never disable analyzers or add an automatic cloud fallback. Model licenses and consent are separate requirements.
+
+Default replacement start is 7 seconds. Target selection uses an anchor frame and left-to-right face index, separate from the identity image. Before every local render, require full-clip visual review of `facefusion-review.mp4`, including all cuts, other people and occlusions; record user approval as user approval. This is target-selection review, not raw SAM-mask review. Bind approval to the source, identity image, timing, selector settings, runtime/model inventory and preview.
+
+Do not silently normalize variable-frame-rate or rotated input. The first local profile rejects unsupported timelines. Reject short/long generated tails rather than padding or changing speed. Restore the complete original audio after assembling the original prefix and edited tail. Local exports use source resolution, with no Enhancor/fal HD upgrade. Do not automatically retry interrupted inference.
+
+## Hosted profiles
+
 For installation/onboarding requests, follow `docs/SETUP-AGENT.md` first. Do not run paid inference during setup. Distinguish a running UI from a generation-ready configuration.
 
 Carry authorized jobs through preparation, quality review, generation and delivery without stopping after each processing stage. Ask only for missing creative choices or submission approval not already given. Never automatically purchase an HD upgrade: the user approves that step.

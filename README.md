@@ -22,6 +22,8 @@
 
 A local UI and agent-assisted workflow for replacing video subjects using colored depth, SAM 3 masks and Seedance through Enhancor. Draft first; approve before 1080p. The final export restores the **entire original source audio**, not generated audio.
 
+An optional **[Local FaceFusion backend](docs/FACEFUSION-LOCAL.md)** runs on Apple Silicon through CoreML. It swaps one selected face from a still image, defaults to replacement from 7 seconds onward, and restores the complete original audio. It skips hosted preparation and generation. Hair, body and clothing remain original. Open `/local` in the running app; install and provision the optional runtime first. fal and Enhancor remain available through the hosted UI.
+
 ## Get access
 
 - **[Sign up at TEIN.ai](https://tein.ai)** for early access: “The cheapest APIs, open source workflows, and more.”

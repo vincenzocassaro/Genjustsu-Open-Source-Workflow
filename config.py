@@ -28,6 +28,6 @@ def credential(name):
 
 def generation_provider():
     provider=setting('GENERATION_PROVIDER','enhancor')
-    if provider not in ['enhancor','fal']:
-        raise ValueError('GENERATION_PROVIDER must be enhancor or fal.')
+    if provider not in ['enhancor','fal','facefusion']:
+        raise ValueError('GENERATION_PROVIDER must be enhancor, fal or facefusion.')
     return provider
