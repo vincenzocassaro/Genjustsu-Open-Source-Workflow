@@ -67,7 +67,10 @@ def inspect_source(path, start, anchor):
         if len(source.streams.video) != 1 or len(source.streams.audio) != 1:
             raise ValueError('Local mode currently requires one video and one original audio track.')
         stream = source.streams.video[0]
-        rate = stream.average_rate
+        # Container averages include the final sample's duration, which may differ
+        # even when every decoded frame has a regular timestamp. Validate the
+        # codec cadence against all frame timestamps instead of resampling.
+        rate = stream.base_rate or stream.guessed_rate or stream.average_rate
         if not rate or not 1 <= float(rate) <= 120:
             raise ValueError('Unsupported source frame rate.')
         width, height = stream.width, stream.height
@@ -98,9 +101,12 @@ def command(folder, processor, output, directory, python):
     args = [str(python), str(directory/'facefusion.py'), 'headless-run',
         '--config-path', str(folder/'facefusion.ini'),
         '--source-paths', str(folder/'facefusion-reference.png'),
-        '--target-path', str(folder/'upload.mp4'), '--output-path', str(output),
+        '--target-path', str(folder/'facefusion-source.mp4'), '--output-path', str(output),
         '--jobs-path', str(folder/'facefusion-jobs'), '--temp-path', str(folder/'facefusion-temp'),
         '--processors', processor, '--execution-providers', 'coreml',
+        # Upstream lazy model initialization races when several cold CoreML
+        # sessions compile into the same cache directory concurrently.
+        '--execution-thread-count', '1',
         '--face-selector-mode', 'reference', '--face-selector-order', 'left-right',
         '--reference-frame-number', str(config['reference_frame']),
         '--reference-face-position', str(config['face_position']),
@@ -174,6 +180,32 @@ def stitch_tail(source_path, tail_path, target, config):
             out.mux(packet)
 
 
+def prepare_working_video(source_path, target, config):
+    """Losslessly encode decoded RGB at the verified cadence, without sampling.
+
+    FaceFusion estimates frame counts from container averages. Source edit lists
+    or a short final sample can make that average differ from the real cadence.
+    A dedicated, video-only working copy prevents its reader dropping frames.
+    """
+    rate = Fraction(config['fps'])
+    count = 0
+    with av.open(str(source_path)) as source, av.open(str(target), 'w') as out:
+        stream = out.add_stream('libx264rgb', rate=rate)
+        stream.width, stream.height = config['width'], config['height']
+        stream.pix_fmt = 'bgr24'
+        stream.options = {'crf': '0', 'preset': 'fast'}
+        for i, original in enumerate(source.decode(video=0)):
+            frame = av.VideoFrame.from_ndarray(original.to_ndarray(format='rgb24'), format='rgb24')
+            frame.pts, frame.time_base = i, 1/rate
+            for packet in stream.encode(frame):
+                out.mux(packet)
+            count += 1
+        for packet in stream.encode():
+            out.mux(packet)
+    if count != config['frames']:
+        raise ValueError('Source changed while preparing the lossless working copy.')
+
+
 def prepare(source, folder, reference, start=7, anchor=7, position=0, distance=.3, consent=False, status=print):
     folder = Path(folder).resolve()
     if not consent:
@@ -196,6 +228,8 @@ def prepare(source, folder, reference, start=7, anchor=7, position=0, distance=.
     (folder/'workflow-mode.json').write_text(json.dumps({'mode': 'facefusion'}))
     from replacement_scope import configure
     configure(folder, start)
+    status('Preparing lossless RGB working video · original frames and timing')
+    prepare_working_video(source, folder/'facefusion-source.mp4', config)
     execute(folder, 'face_debugger', folder/'facefusion-review-tail.mp4', status)
     stitch_tail(source, folder/'facefusion-review-tail.mp4', folder/'facefusion-review.mp4', config)
     status('Review the full target-selection preview, especially other faces and occlusions. It is not a raw SAM mask.')

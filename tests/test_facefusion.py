@@ -114,6 +114,23 @@ class FaceFusionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'constant frame rate'):
             local.inspect_source(source, 7, 7)
 
+    def test_regular_timestamps_accept_misleading_container_average(self):
+        from types import SimpleNamespace
+        source = self.video(self.folder/'upload.mp4')
+        container = av.open(str(source))
+        stream = container.streams.video[0]
+        class Source:
+            streams = SimpleNamespace(video=[SimpleNamespace(base_rate=Fraction(24), guessed_rate=Fraction(24),
+                average_rate=Fraction(239, 10), width=stream.width, height=stream.height)], audio=[object()])
+            def __enter__(self):return self
+            def __exit__(self, *args):container.close()
+            def decode(self, **kwargs):return container.decode(**kwargs)
+        with patch('facefusion_bridge.av.open', return_value=Source()):
+            config = local.inspect_source(source, 7, 7)
+        self.assertEqual(config['fps'], '24')
+        self.assertEqual(config['start_frame'], 168)
+        self.assertEqual(config['frames'], 192)
+
     def test_short_or_extra_tail_refused(self):
         source = self.video(self.folder/'upload.mp4')
         config = local.inspect_source(source, 7, 7)
@@ -121,6 +138,17 @@ class FaceFusionTests(unittest.TestCase):
             tail = self.video(self.folder/'tail.mp4', count, 170, audio=False)
             with self.assertRaisesRegex(ValueError, 'tail is short|frame count'):
                 local.stitch_tail(source, tail, self.folder/'result.mp4', config)
+
+    def test_lossless_working_video_preserves_every_decoded_frame(self):
+        source = self.video(self.folder/'upload.mp4')
+        config = local.inspect_source(source, 7, 7)
+        working = self.folder/'working.mp4'
+        local.prepare_working_video(source, working, config)
+        with av.open(str(source)) as original, av.open(str(working)) as prepared:
+            old = [f.to_ndarray(format='rgb24') for f in original.decode(video=0)]
+            new = [f.to_ndarray(format='rgb24') for f in prepared.decode(video=0)]
+        self.assertEqual(len(old), len(new))
+        for a,b in zip(old,new):np.testing.assert_array_equal(a,b)
 
     def test_invalid_interval_is_rejected(self):
         source = self.video(self.folder/'upload.mp4')
@@ -167,6 +195,7 @@ class FaceFusionTests(unittest.TestCase):
         self.assertEqual(command[command.index('--face-selector-mode')+1], 'reference')
         self.assertEqual(command[command.index('--processors')+1], 'face_swapper')
         self.assertEqual(command[command.index('--execution-providers')+1], 'coreml')
+        self.assertEqual(command[command.index('--execution-thread-count')+1], '1')
         self.assertEqual(command[:3], ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny network*)'])
         self.assertNotIn('frame_enhancer', command)
 

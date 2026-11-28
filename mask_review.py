@@ -12,7 +12,7 @@ def fingerprint(folder):
     digest=hashlib.sha256()
     names=list(('workflow-mode.json','original.mp4','face-landmarks.json','composite-silent.mp4','seedance-input.mp4') if is_mesh(folder) else FILES)
     local=(Path(folder)/'facefusion-config.json').exists()
-    if local:names=['workflow-mode.json','upload.mp4','facefusion-reference.png','facefusion-config.json','facefusion.ini','facefusion-review.mp4']
+    if local:names=['workflow-mode.json','upload.mp4','facefusion-source.mp4','facefusion-reference.png','facefusion-config.json','facefusion.ini','facefusion-review.mp4']
     if is_mesh(folder) and json.loads((Path(folder)/'workflow-mode.json').read_text()).get('mode')=='depth_mesh':names+=['depth.mp4','mask.mp4','depth-composite-silent.mp4']
     if (Path(folder)/'replacement-scope.json').exists():names+=['replacement-scope.json']
     for name in names:

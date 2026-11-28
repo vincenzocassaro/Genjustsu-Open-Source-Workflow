@@ -41,6 +41,8 @@ The initial local profile accepts one video stream and one audio stream, constan
 
 The first editable frame is the first source frame at or after the requested start. FaceFusion receives only the editable range through its trim options. The assembler rebuilds the full-length source timeline from the original prefix and an exact-length edited tail at native resolution and frame rate. It refuses missing or extra frames. It does not hold the last frame, stretch the tail or change speed.
 
+Cadence is checked against every decoded frame timestamp, rather than trusting a container average that can be distorted by its final sample. A video-only RGB working copy uses lossless H.264 RGB, preserving every decoded frame at the verified native cadence. This avoids upstream frame-count estimates dropping frames on files with edit lists or misleading duration metadata. The working copy is included in the review fingerprint; the original upload and soundtrack remain untouched. Local workers use one execution thread because concurrent cold CoreML model compilation can race on the upstream cache. CoreML and occlusion masking remain enabled.
+
 The final stage copies the complete original compressed audio packets. No pitch, vocal separation or generated soundtrack is used. The MP4 video is re-encoded, so this does not promise byte-identical video or pixel-identical background after lossy compression. The actual swap modifies only the selected face through FaceFusion's masks. Hair, body and clothing are outside the identity-replacement capability.
 
 No paid HD completion is available. Source resolution is not a claim of native high-resolution face synthesis: INSwapper has a small internal face resolution. The adapter does not enable an enhancer by default.
