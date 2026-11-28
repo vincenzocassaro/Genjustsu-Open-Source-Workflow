@@ -3,13 +3,16 @@ import argparse,importlib,shutil,sys
 from config import setting,generation_provider
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--require-keys',action='store_true');parser.add_argument('--mesh',action='store_true');args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--require-keys',action='store_true');parser.add_argument('--mesh',action='store_true');parser.add_argument('--generation-provider',choices=['enhancor','fal','facefusion']);args=parser.parse_args()
+    try:provider=args.generation_provider or generation_provider()
+    except ValueError as e:print(e);return 1
     failed=sys.version_info<(3,12)
     print('Python:',sys.version.split()[0], '(3.12+ required)')
     for name in ['av','numpy','PIL','requests','fastapi','uvicorn','multipart','gradio_client','scipy']:
         try:importlib.import_module(name);print(name+': OK')
         except Exception as exc:print(name+': FAILED ('+type(exc).__name__+')');failed=True
-    binary=shutil.which('rubberband');print('rubberband:', 'OK' if binary else 'MISSING — see docs/SETUP-AGENT.md');failed=failed or not binary
+    if provider!='facefusion':
+        binary=shutil.which('rubberband');print('rubberband:', 'OK' if binary else 'MISSING — see docs/SETUP-AGENT.md');failed=failed or not binary
     if args.mesh:
         from pathlib import Path
         import subprocess
@@ -18,9 +21,17 @@ def main():
         print('Face mesh worker: '+('OK' if ready else 'MISSING — run bash setup-face-mesh.sh'))
         failed=failed or not ready
     missing=[]
-    try:provider=generation_provider()
-    except ValueError as e:print(e);return 1
     print('Generation provider:',provider)
+    if provider=='facefusion':
+        try:
+            from facefusion_bridge import runtime
+            runtime()
+            print('FaceFusion ARM64 / pinned source / CoreML / model inventory: OK')
+        except (ValueError,OSError) as error:
+            print(str(error));return 1
+        if failed:return 1
+        print('LOCAL RUNTIME READY; no cloud keys, hosting or callback required. Video quality has not been validated by this check.')
+        return 0
     for key in [('FAL_KEY' if provider=='fal' else 'ENHANCOR_API_KEY'),'REPLICATE_API_TOKEN']:
         value=setting(key).strip()
         valid=bool(value) and not any(x in value.lower() for x in ['your_key','your_api','replace_me','placeholder'])

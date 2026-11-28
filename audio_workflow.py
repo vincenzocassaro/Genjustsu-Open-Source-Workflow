@@ -47,7 +47,7 @@ def separate(src,folder,status=print):
     write_audio(folder/'music.wav',np.clip(music,-1,1))
     (folder/'audio-manifest.json').write_text(json.dumps({'prediction_id':j['id'],'seedance_video':'composite-silent.mp4','seedance_audio':'vocals.wav','final_audio':'upload.mp4 (entire original audio track)','discard_seedance_audio':True,'separation':'Demucs htdemucs; residual music or vocal bleed is possible'},indent=2))
 
-def finish_preview(generated,folder):
+def finish_preview(generated,folder,restore_timing=True):
     folder=Path(folder);target=folder/'final-preview.mp4'
     # Accommodate a small provider rounding gap without cutting source audio.
     with av.open(str(generated)) as probe, av.open(str(folder/'upload.mp4')) as source:
@@ -69,7 +69,7 @@ def finish_preview(generated,folder):
         (folder/'duration-adjustment.json').write_text(json.dumps({'method':'hold final frame','seconds':sd-vd,'original_audio':'unchanged'}))
         generated=padded
     from replacement_scope import restore_prefix
-    generated=restore_prefix(generated,folder)
+    if restore_timing:generated=restore_prefix(generated,folder)
     # Copy original compressed audio packets, preserving the complete source mix.
     with av.open(str(generated)) as inp,av.open(str(folder/'upload.mp4')) as source_audio,av.open(str(target),'w') as out:
         if not source_audio.streams.audio:raise ValueError('Original source has no audio track.')

@@ -11,6 +11,8 @@ def is_mesh(folder):
 def fingerprint(folder):
     digest=hashlib.sha256()
     names=list(('workflow-mode.json','original.mp4','face-landmarks.json','composite-silent.mp4','seedance-input.mp4') if is_mesh(folder) else FILES)
+    local=(Path(folder)/'facefusion-config.json').exists()
+    if local:names=['workflow-mode.json','upload.mp4','facefusion-source.mp4','facefusion-reference.png','facefusion-config.json','facefusion.ini','facefusion-review.mp4']
     if is_mesh(folder) and json.loads((Path(folder)/'workflow-mode.json').read_text()).get('mode')=='depth_mesh':names+=['depth.mp4','mask.mp4','depth-composite-silent.mp4']
     if (Path(folder)/'replacement-scope.json').exists():names+=['replacement-scope.json']
     for name in names:
@@ -26,7 +28,7 @@ def state(folder):
     saved=json.loads(path.read_text()) if path.exists() else {}
     try:current=fingerprint(folder)
     except ValueError:return {'approved':False,'status':'unavailable','note':'Prepare the video first.'}
-    if saved.get('fingerprint')!=current:return {'approved':False,'status':'pending','note':'Review the entire prepared input: mask coverage for depth mode; facial tracking and overlay alignment for fast mode.','fingerprint':current}
+    if saved.get('fingerprint')!=current:return {'approved':False,'status':'pending','note':'Review the full target-selection preview. Only the intended face may be outlined, including cuts and occlusions.' if (Path(folder)/'facefusion-config.json').exists() else 'Review the entire prepared input: mask coverage for depth mode; facial tracking and overlay alignment for fast mode.','fingerprint':current}
     return saved
 
 def review(folder,approved,note,expected):
