@@ -24,7 +24,7 @@ A local UI and agent-assisted workflow for replacing video subjects using colore
 
 An optional **[Local FaceFusion backend](docs/FACEFUSION-LOCAL.md)** runs on Apple Silicon through CoreML. It swaps one selected face from a still image, defaults to replacement from 7 seconds onward, and restores the complete original audio. It skips hosted preparation and generation. Hair, body and clothing remain original. Open `/local` in the running app; install and provision the optional runtime first. fal and Enhancor remain available through the hosted UI.
 
-The separate [local VACE experiment](docs/LOCAL-VACE-TRIAL.md) prepares a short RGB segment with per-frame person masks and an identity image in an isolated Apple Silicon environment. A real 65-frame MPS run completed, but failed identity/clothing replacement. Corrected gray inpainting inputs now await fresh artifact review; usable replacement quality is not established. This is a CLI trial, not an application backend.
+The separate [local VACE experiment](docs/LOCAL-VACE-TRIAL.md) prepares a short RGB segment with per-frame person masks and an identity image in an isolated Apple Silicon environment. A reviewed 65-frame MPS run with gray inpainting completed and changed visible face, hair and clothing. Identity fidelity and visual quality remain insufficient, so this profile is experimental. This is a CLI trial, not an application backend.
 
 ## Get access
 
