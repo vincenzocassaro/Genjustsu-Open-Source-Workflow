@@ -78,6 +78,9 @@ def finish_preview(generated,folder,restore_timing=True):
         sd=float(source_audio.duration/av.time_base)
         if abs(vd-sd)>.25:raise ValueError('Generated duration differs from original audio; refusing to trim, loop or stretch it.')
         vs=out.add_stream_from_template(video);astream=out.add_stream_from_template(audio)
+        # Keep the demuxed packet clock. Codec metadata may approximate unusual
+        # rates (2997/100 as 30000/1001); an inferred MP4 clock would round PTS.
+        vs.time_base=video.time_base
         for p in inp.demux(video=0):
             if p.dts is not None:p.stream=vs;out.mux(p)
         for p in source_audio.demux(audio=0):
