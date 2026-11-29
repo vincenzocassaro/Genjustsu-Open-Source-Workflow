@@ -25,6 +25,12 @@ def main():
     report = {'model_id': MODEL_ID, 'revision': MODEL_REVISION, 'device': 'mps',
               'stage': 'load', 'torch': torch.__version__}
     try:
+        # Wan's optional text dependency is needed even when model loading works.
+        # Exercise the real prompt-cleaning path before loading gigabytes of weights.
+        from diffusers.pipelines.wan.pipeline_wan_vace import prompt_clean
+        if prompt_clean('  A man in a blue shirt.  ') != 'A man in a blue shirt.':
+            raise ValueError('Wan prompt preprocessing failed.')
+        report['prompt_preprocessing'] = 'passed'
         model = ROOT/'models/wan-vace-1.3b'
         vae = AutoencoderKLWan.from_pretrained(model, subfolder='vae', torch_dtype=torch.float32, local_files_only=True)
         pipe = WanVACEPipeline.from_pretrained(model, vae=vae, torch_dtype=torch.float16, local_files_only=True)

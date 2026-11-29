@@ -10,6 +10,7 @@ click==8.5.1
 diffusers==0.43.0
 filelock==4.3.2
 fsspec==2026.9.0
+ftfy==6.3.1
 h11==0.16.0
 hf-xet==1.8.0
 httpcore2==2.16.2
@@ -56,4 +57,5 @@ typer==0.29.3
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 urllib3==2.8.0
+wcwidth==0.9.5
 zipp==4.1.2

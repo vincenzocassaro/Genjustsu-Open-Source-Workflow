@@ -13,7 +13,9 @@ def fingerprint(folder):
     names=list(('workflow-mode.json','original.mp4','face-landmarks.json','composite-silent.mp4','seedance-input.mp4') if is_mesh(folder) else FILES)
     if (Path(folder)/'vace-config.json').exists():
         names=['upload.mp4','reference.png','vace-config.json','runtime.json','model-inventory.json','prompt.txt','review.mp4']
-        for directory in ('frames','masks'):
+        config=json.loads((Path(folder)/'vace-config.json').read_text())
+        directories=('frames','masks','conditioning') if config.get('conditioning_mode')=='inpaint_gray_127' else ('frames','masks')
+        for directory in directories:
             paths=sorted((Path(folder)/directory).glob('*.png'))
             config=json.loads((Path(folder)/'vace-config.json').read_text())
             if len(paths)!=config['num_frames']:raise ValueError('VACE needs one source frame and dynamic mask per frame.')

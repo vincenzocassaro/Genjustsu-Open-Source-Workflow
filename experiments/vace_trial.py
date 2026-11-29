@@ -29,7 +29,7 @@ import replacement_scope
 MODEL_ID = 'Wan-AI/Wan2.1-VACE-1.3B-diffusers'
 MODEL_REVISION = 'ec4d2cb062b548996b179d493fdd05340de702a1'
 SAM_REVISION = '2b90b9f5ceec907a1c18123530e92e794ad901a4'
-PACKAGES = ('torch', 'torchvision', 'diffusers', 'transformers', 'accelerate', 'SAM-2', 'av', 'numpy', 'Pillow')
+PACKAGES = ('torch', 'torchvision', 'diffusers', 'transformers', 'accelerate', 'SAM-2', 'av', 'numpy', 'Pillow', 'ftfy', 'wcwidth')
 
 
 def read(path):
@@ -118,6 +118,7 @@ def prepare(args):
         raise ValueError('Use a new run directory; do not overwrite an existing attempt.')
     config = source_info(args.source)
     config.update({'schema': 1, 'model_id': MODEL_ID, 'revision': MODEL_REVISION,
+        'conditioning_mode': 'inpaint_gray_127',
         'start_frame': args.start_frame, 'num_frames': args.frames, 'crop': args.crop,
         'size': args.size, 'steps': args.steps, 'seed': 42, 'guidance': 5.0,
         'dtype': 'float16', 'vae_dtype': 'float32', 'conditioning_scale': 1.0,
@@ -194,16 +195,24 @@ def segment_masks(folder, config):
 
 def review_preview(folder, config):
     frames = []
+    inpaint = config.get('conditioning_mode') == 'inpaint_gray_127'
+    if inpaint:
+        (folder/'conditioning').mkdir(exist_ok=True)
     for i in range(config['num_frames']):
         source = Image.open(folder/'frames'/f'{i:05}.png').convert('RGB')
         mask = np.asarray(Image.open(folder/'masks'/f'{i:05}.png').convert('L'))
         overlay = np.asarray(source).copy()
         overlay[mask > 0] = (overlay[mask > 0]*.55 + np.array([0, 255, 100])*.45).astype(np.uint8)
-        canvas = Image.new('RGB', (source.width*3, source.height+24))
+        conditioning = inpaint_frame(source, mask) if inpaint else source
+        if inpaint:
+            conditioning.save(folder/'conditioning'/f'{i:05}.png')
+        canvas = Image.new('RGB', (source.width*(4 if inpaint else 3), source.height+24))
         canvas.paste(source, (0, 24))
         canvas.paste(Image.fromarray(overlay), (source.width, 24))
         canvas.paste(Image.fromarray(mask).convert('RGB'), (source.width*2, 24))
-        ImageDraw.Draw(canvas).text((5, 5), f'Frame {i:02} | source {(config["start_frame"]+i)/float(Fraction(config["fps"])):.3f}s | RGB / overlay / mask', fill='white')
+        if inpaint:
+            canvas.paste(conditioning, (source.width*3, 24))
+        ImageDraw.Draw(canvas).text((5, 5), f'Frame {i:02} | source {(config["start_frame"]+i)/float(Fraction(config["fps"])):.3f}s | RGB / overlay / mask' + (' / inpainting input' if inpaint else ''), fill='white')
         frames.append(canvas)
     encode(folder/'review.mp4', frames, Fraction(config['fps']))
     # Every frame, not a temporal sample. These aid inspection, never approval.
@@ -212,6 +221,33 @@ def review_preview(folder, config):
         for row, image in enumerate(frames[start:start+8]):
             sheet.paste(image, (0, image.height*row))
         sheet.save(folder/f'review-all-{start:03}.png')
+
+
+def inpaint_frame(source, mask):
+    """VACE inpainting expects missing content gray, not the old identity.
+
+    The upstream guide specifies RGB 127 for missing regions. Retain raw RGB
+    separately for selection, review and final composition.
+    """
+    rgb = np.asarray(source.convert('RGB'))
+    mask = np.asarray(mask)
+    if mask.shape != rgb.shape[:2] or not np.isin(mask, [0, 255]).all():
+        raise ValueError('Inpainting requires an aligned binary generation mask.')
+    return Image.fromarray(np.where((mask > 0)[..., None], 127, rgb).astype(np.uint8))
+
+
+def inference_frames(folder, config):
+    if config.get('conditioning_mode') != 'inpaint_gray_127':
+        raise ValueError('Prepare and review gray inpainting inputs; raw person RGB is a repaint condition.')
+    frames = []
+    for i in range(config['num_frames']):
+        source = Image.open(folder/'frames'/f'{i:05}.png').convert('RGB')
+        mask = np.asarray(Image.open(folder/'masks'/f'{i:05}.png').convert('L'))
+        conditioning = Image.open(folder/'conditioning'/f'{i:05}.png').convert('RGB')
+        if not np.array_equal(np.asarray(conditioning), np.asarray(inpaint_frame(source, mask))):
+            raise ValueError(f'Inpainting input differs from its reviewed source/mask at frame {i}.')
+        frames.append(conditioning)
+    return frames
 
 
 def repair(args):
@@ -302,7 +338,7 @@ def infer(args):
             print(json.dumps(report), flush=True)
             return data
         stage = 'pipeline'
-        frames = [Image.open(folder/'frames'/f'{i:05}.png').convert('RGB') for i in range(config['num_frames'])]
+        frames = inference_frames(folder, config)
         masks = [Image.open(folder/'masks'/f'{i:05}.png').convert('RGB') for i in range(config['num_frames'])]
         with torch.inference_mode():
             output = pipe(prompt=(folder/'prompt.txt').read_text(), negative_prompt=config['negative_prompt'],

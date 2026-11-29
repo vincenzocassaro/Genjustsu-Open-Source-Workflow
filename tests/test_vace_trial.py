@@ -72,6 +72,34 @@ class VaceTrialTests(unittest.TestCase):
             trial.infer(argparse.Namespace(folder=self.folder))
         self.assertFalse((self.folder/'attempt.json').exists())
 
+    def test_inpaint_erases_only_masked_identity_and_preserves_occluders(self):
+        source = Image.fromarray(np.arange(12*12*3, dtype=np.uint8).reshape(12, 12, 3))
+        mask = np.zeros((12, 12), np.uint8)
+        mask[2:9, 2:9] = 255
+        mask[4:6, 4:6] = 0
+        actual = np.asarray(trial.inpaint_frame(source, mask))
+        self.assertTrue(np.all(actual[mask > 0] == 127))
+        np.testing.assert_array_equal(actual[mask == 0], np.asarray(source)[mask == 0])
+        with self.assertRaises(ValueError):
+            trial.inpaint_frame(source, mask[:5])
+
+    def test_conditioning_is_reviewed_and_raw_repaint_cannot_be_submitted(self):
+        self.reviewed()
+        config = self.config() | {'conditioning_mode': 'inpaint_gray_127'}
+        trial.write(self.folder/'vace-config.json', config)
+        (self.folder/'conditioning').mkdir()
+        for i in range(65):
+            Image.new('RGB', (64, 64), (0, 0, 0)).save(self.folder/'conditioning'/f'{i:05}.png')
+        self.assertEqual(len(trial.inference_frames(self.folder, config)), 65)
+        current = mask_review.fingerprint(self.folder)
+        mask_review.review(self.folder, True, 'Synthetic', current)
+        Image.new('RGB', (64, 64), (20, 40, 60)).save(self.folder/'conditioning/00032.png')
+        self.assertFalse(mask_review.state(self.folder)['approved'])
+        with self.assertRaises(ValueError):
+            trial.inference_frames(self.folder, config)
+        with self.assertRaises(ValueError):
+            trial.inference_frames(self.folder, self.config())
+
     def test_attempted_run_cannot_automatically_retry(self):
         trial.write(self.folder/'attempt.json', {'status': 'failed'})
         with self.assertRaisesRegex(ValueError, 'No automatic inference retries'):

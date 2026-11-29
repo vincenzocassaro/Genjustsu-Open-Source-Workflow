@@ -16,11 +16,16 @@ The real private trial has a 65-frame segment at 2997/100 fps, lasting 2.169 sec
 | Process peak RSS during that load | 19,058,671,616 bytes, 17.75 GiB |
 | MPS driver allocation at end of load | 18,312,724,480 bytes, 17.06 GiB |
 | Private-segment mask preparation | 65 per-frame masks and complete review video prepared |
-| Creative generation | **Not run: current mask awaits full video review** |
-| Identity, motion and generated quality | **Not demonstrated** |
-| Local tests | 55 passed, including seven experiment tests |
+| Real MPS generation | 20/20 steps completed; 65 finite frames returned |
+| Full pipeline time, excluding initial artifact hashing and final composition | 788.114 s, 13 min 8 s |
+| Process peak RSS during generation pipeline | 32,819,871,744 bytes, 30.57 GiB |
+| MPS driver allocation at pipeline end | 24,842,567,680 bytes, 23.14 GiB |
+| Identity and clothing replacement | **Rejected: source appearance retained, visible chromatic artifacts** |
+| Full timeline/audio delivery checks | 898 frames, exact timestamps, 648 original audio packets and decoded PCM identical |
+| Corrected inpainting preparation | Ready locally; fresh artifact review pending before another generation |
+| Local tests | 57 passed, including nine experiment tests |
 
-The two memory measurements share unified memory and must not be added. The MPS value is an end-of-load reading, not a GPU peak. Loading a pipeline does not establish that its denoising or decoding kernels work. No inference speed or finished-video benchmark is claimed.
+RSS and MPS driver allocations overlap in unified memory and must not be added. MPS values are readings at the named stage, not a measured GPU peak. The pipeline executed locally, but the visual result failed the requested replacement. This runtime measurement describes that rejected configuration, not a benchmark for acceptable quality. It does not prove general MPS quality or performance.
 
 ## Runtime choice and primary sources
 
@@ -40,9 +45,9 @@ The private candidate was rebuilt explicitly with SAM on CPU, a target box, fore
 
 The optional SAM CUDA hole-filling extension is not built. This is segmentation postprocessing, not a content analyzer. Upstream model code and content checks are not patched or disabled.
 
-`review.mp4` shows every segment frame as RGB / green overlay / binary mask. `review-all-*.png` includes every frame in sequence, with no temporal sampling; these are inspection aids, not an automatic approval. Agent review of individual frames is not recorded as full playback approval. A viewer must inspect the entire video, checking hair, hands, clothing, holes, spill, alignment and flicker, as well as other people and foreground objects.
+`review.mp4` now shows every segment frame as RGB / green overlay / binary mask / gray inpainting input. `review-all-*.png` includes every frame in sequence, with no temporal sampling; these are inspection aids, not an automatic approval. Agent review of individual frames is not recorded as full playback approval. A viewer must inspect the entire video, checking hair, hands, clothing, holes, spill, alignment and flicker, as well as other people and foreground objects.
 
-`mask_review.py` binds approval to the original source, identity, timing/configuration, exact runtime/source inventory, model inventory, creative prompt, complete review video and every RGB/mask frame. Previous FaceFusion approval does not apply. The current candidate is pending user review. Any edit invalidates approval. Never approve a known-bad mask.
+`mask_review.py` binds approval to the original source, identity, timing/configuration, exact runtime/source inventory, model inventory, creative prompt, complete review video and every RGB/mask/conditioning frame. Previous FaceFusion approval does not apply. The user explicitly confirmed full-video review and approved the original candidate. This was recorded as user approval, not agent playback approval. The corrected preparation preserves every mask byte but changes the conditioning input, descriptive prompt and runtime. Its new fingerprint is pending fresh full-video review; the old approval is not copied to it. Any edit invalidates approval. Never approve a known-bad mask.
 
 ## Reproduce without private assets in Git
 
@@ -87,15 +92,31 @@ bash experiments/run-vace.sh "$trial_run"
 
 The launcher denies network access with macOS `sandbox-exec`, enables offline model loading and disables implicit MPS CPU fallback. Network denial was tested separately with a blocked outbound `curl` probe. An inference attempt is persisted before model loading; a failed or interrupted attempt cannot be retried automatically in the same run. Keep its logs, diagnose it and prepare another explicitly reviewed attempt if warranted.
 
+## Startup failure and dependency repair
+
+The first real pipeline call failed before denoising with `NameError: name 'ftfy' is not defined`. No generated frame or diffusion step completed. The weight-only probe had not exercised Wan's prompt cleaning. The missing `ftfy==6.3.1` and its dependency `wcwidth==0.9.5` are now pinned in the isolated requirements. The probe now calls the real `prompt_clean` function before weight loading, catching this startup failure cheaply.
+
+The failed attempt and traceback were retained. A separate attempt uses exactly the same approved artifact fingerprint, source, identity, per-frame masks, creative prompt, worker and model inventory; no mask approval was fabricated or broadened. A private setup-amendment record identifies the added text-cleaning packages. No interrupted inference was restarted and no existing attempt record was overwritten.
+
+## Rejected result and corrected inpainting contract
+
+The completed private run retained the original identity and clothing and introduced visible chromatic artifacts. It is delivered as an unsuccessful trial, not as an accepted character replacement. Original draft/generated frames, full composed MP4, lossless master, comparison video, resource samples and verification JSON remain private under `runs/`.
+
+A confirmed preparation error was found after that run. The [official VACE input contract](https://github.com/ali-vilab/VACE/blob/main/UserGuide.md#31-vace-recognizable-inputs) specifies RGB 127 for missing inpainting content, and recommends descriptive text. The historical worker at `f0d04d518dcf63e8524f0aef50c180c380d00ef4` passed original RGB inside the white generation mask. Diffusers encodes both inactive and reactive masked video regions, so this passed the old person's appearance as a conditioning signal. The first frame had no neutral-gray pixels inside its generation mask. That contract violation is established; how much it caused the retention or the color artifacts still needs a controlled rerun. FP16/MPS numerical behavior, resolution, step count and reference conditioning are other unisolated variables. The result does not establish that VACE cannot perform the task on this Mac.
+
+New preparations now retain RGB for target review and composition, and separately save `conditioning/NNNNN.png` with **only white-mask pixels changed to RGB 127**. Protected pixels and foreground holes remain unchanged. The model reads this reviewed conditioning sequence, not the original person pixels. The fingerprint includes all conditioning frames. Submission verifies the per-pixel relationship and rejects raw RGB/repaint configurations. Regression tests cover neutral missing content, preserved occluders, tampering and review invalidation.
+
+The private corrected candidate has identical source, identity, 65 masks, crop, timing, resolution, seed and generation parameters. Its prompt was changed to a descriptive version of the same requested appearance. `ftfy` and `wcwidth` are now included in the runtime fingerprint. A new review video includes the actual gray model input. It has **not** been generated or approved yet. No other full-tail generation, cloud fallback, model upgrade or precision change was attempted.
+
 ## Generation and composition contract
 
-The experiment requests FP16 for the transformer/text encoder and FP32 for the VAE, with VAE tiling, UniPC flow shift 3, 20 steps, guidance 5, conditioning scale 1 and seed 42. Those choices still need a successful creative inference. No cloud fallback, full-tail job or HD upgrade is triggered.
+The experiment requests FP16 for the transformer/text encoder and FP32 for the VAE, with VAE tiling, UniPC flow shift 3, 20 steps, guidance 5, conditioning scale 1 and seed 42. Those choices completed one real inference, but failed its visual acceptance criteria. No cloud fallback, full-tail job or HD upgrade is triggered.
 
 `attempt.json` records progress, elapsed time, process peak RSS, MPS allocation readings and exceptions. `failure.txt` preserves a traceback. A short, long or nonfinite generated sequence is rejected; it is not padded or retimed.
 
 On success, assembly applies each binary person mask to the corresponding generated frame and pastes that result into the original full-resolution RGB frame. Every other source frame, including the entire prefix before 7 seconds, is retained in an RGB FFV1 NUT master. NUT retains finer timestamp precision than Matroska's usual millisecond clock. The MP4 preview is separately compressed and is not pixel-identical outside the mask.
 
-The existing `audio_workflow.finish_preview(..., restore_timing=False)` restores the complete original audio by copying its compressed packets after full-timeline assembly. Source timestamps are passed through. The experiment tests verify all original audio packet bytes/PTS/DTS and decoded video timestamps, plus exact unmasked RGB and occluder preservation in the lossless master. Real delivery must repeat those checks on the private output and review identity, motion and seams.
+The existing `audio_workflow.finish_preview(..., restore_timing=False)` restores the complete original audio by copying its compressed packets after full-timeline assembly. Source timestamps are passed through. The experiment tests verify all original audio packet bytes/PTS/DTS and decoded video timestamps, plus exact unmasked RGB and occluder preservation in the lossless master. The real private output passed those checks: all 898 frames had exact source timestamps, all 833 non-edited frames and unmasked master RGB were identical, and all 648 source audio packets plus decoded PCM matched. Every generated frame was inspected in sequential exhaustive sheets; this is not claimed as agent full-playback approval. Identity/clothing replacement and color quality were rejected.
 
 The 2997/100 fps regression fixture exposed a remux rounding bug: PyAV inferred a 90 kHz output video clock from approximate codec metadata and rounded packets to 30000/1001 cadence. The shared remux now explicitly retains the input video stream's time base. The fixture verifies exact rational timestamps through final MP4 assembly; the existing FaceFusion and hosted tests also pass.
 
@@ -105,4 +126,4 @@ The binary source silhouette constrains how far new hair or clothing can extend.
 
 This change adds only the experiment, isolated setup, review binding and tests. It changes no visual application interface and publishes no private screenshots. It is based on the FaceFusion branch `t3/local-inference-backend-assessment` at `8a54f03d02dd1b48479e421cfd392985f9102b99`, reusing its local timing/audio foundations. The separate PR targets that branch and depends on PR #1. It must be retargeted/rebased after that dependency is resolved before claiming readiness for the main integration branch. No merge or deployment is authorized.
 
-The remaining task is the already-authorized short VACE inference after actual current-mask approval, followed by measured result delivery or a reproducible inference failure report. A complete backend or UI belongs in a later bounded PR only if this trial supports it.
+The first inference and measured negative result have been delivered. The remaining bounded task is a correctly conditioned rerun after approval of the new preparation fingerprint, followed by the same delivery checks. A complete backend or UI belongs in a later bounded PR only if this trial supports it.
